@@ -70,7 +70,7 @@ async def process_salary(message: types.Message, state: FSMContext, session: Asy
     except SQLAlchemyError:
         logger.exception('Ошибка при работе с БД для пользователя telegram_id=%s', message.from_user.id)
         await state.clear()
-        await message.answer('Ошибка базы данных, напишите в поддержку.', reply_markup=USER_MAIN_KB)
+        await message.answer('Ошибка базы данных. Нажмите/введите /start и введите оклад еще раз.')
 
 
 
@@ -78,7 +78,11 @@ class AddShift(StatesGroup):
     hours = State()
 
 @user_private_router.message(StateFilter(None), F.text.lower() == 'записать / изменить смену')
-async def add_shift(message: types.Message, state: FSMContext):
+async def add_shift(message: types.Message, state: FSMContext, session: AsyncSession):
+    user = await orm_get_user(session, message.from_user.id)
+    if user is None:
+        await message.answer('Сначала нажмите/введите /start и введите оклад.')
+        return
     await message.answer(
         'Введите количество часов за сегодня. '
         'Если за сегодня смена уже существует, часы обновятся на новое значение.', 
@@ -119,8 +123,11 @@ async def process_hours(message: types.Message, state: FSMContext, session: Asyn
 @user_private_router.message(F.text.lower() == 'зарплата')
 @user_private_router.message(Command('salary'))
 async def salary(message: types.Message, session: AsyncSession) -> None:
-    hours = await orm_get_this_month_hours(session, message.from_user.id)
     user = await orm_get_user(session, message.from_user.id)
+    if user is None:
+        await message.answer('Вы не зарегистрированны. Нажмите или введите /start и введите оклад.')
+        return
+    hours = await orm_get_this_month_hours(session, message.from_user.id)
     now = datetime.now(timezone.utc)
     current_year = now.year
     current_month = now.month
@@ -152,7 +159,11 @@ async def crane_help(message: types.Message) -> None:
 class EditSalary(StatesGroup):
     salary = State()
 @user_private_router.message(StateFilter(None), F.text.lower() == 'изменить оклад')
-async def edit_salary(message: types.Message, state: FSMContext) -> None:
+async def edit_salary(message: types.Message, state: FSMContext, session: AsyncSession) -> None:
+    user = await orm_get_user(session, message.from_user.id)
+    if user is None:
+        await message.answer('Сначала нажмите /start и введите оклад.')
+        return
     await message.answer(
         'Введите оклад:',
         reply_markup=get_keyboard('Отмена', sizes=(1,))
